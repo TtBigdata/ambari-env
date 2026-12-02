@@ -1,24 +1,11 @@
 #!/usr/bin/env bash
-#
-# Kylin Linux Advanced Server V10 SP3 x86_64 bare-metal initializer for the
-# Ambari build environment.
-#
-# This script is standalone. The Docker entrypoint scripts assume container
-# mounts and container-local services, so this version uses public mirrors and
-# idempotent local state instead.
-#
-# Usage:
-#   sudo bash scripts/system/init-no-docker/init_kylin10_sp3_x86_no_docker.sh
-#
-# Useful overrides:
-#   CONFIGURE_KYLIN_MIRROR=1    write a Kylin repo file from KYLIN_*_BASEURL
-#   CONFIGURE_EPEL_MIRROR=0     do not add EPEL 8 public repository
-#   KYLIN_BASEURL=https://...   base OS repo used when CONFIGURE_KYLIN_MIRROR=1
-#   EPEL_MIRROR=https://...     public EPEL mirror used when CONFIGURE_EPEL_MIRROR=1
-#   ENABLE_ROOT_SSH=1           allow root password login in sshd_config
-#   ROOT_PASSWORD='change-me'   optional root password when ENABLE_ROOT_SSH=1
-#   CLONE_REPOS=0               skip Apache source checkout
-#   GIT_PROXY_PREFIX=           clone directly from github.com
+# openEuler 22.03 LTS / aarch64 裸机构建环境（包括 SP 版本）。
+# 使用 sudo bash init_openeular_22_aarch64_no_docker.sh，以 root 运行可重复执行。
+# 默认使用华为云 openEuler、Maven 镜像。OPENEULER_MIRROR 可指定同步相同发行版的镜像。
+# /data 已挂载且 /opt/modules 不存在时，保留 /opt/modules 入口并将文件存放在数据盘。
+# JAVA_HOME 默认指向毕昇 17，Bigtop 的 Gradle 5.6 启动 JVM 单独使用毕昇 8。
+# CLONE_REPOS=1 可检出公开 Apache 源码。已有产品源码由调用方自行同步。
+# 默认沿用机器的 SSH 端口、认证方式和现有密钥。ENABLE_ROOT_SSH=1 显式开启密码入口。
 
 set -euo pipefail
 
@@ -28,39 +15,31 @@ PROFILE_FILE="${PROFILE_FILE:-/etc/profile.d/ambari-env.sh}"
 LOG_DIR="${LOG_DIR:-/var/log/ambari-env-init}"
 TIMEZONE="${TIMEZONE:-Asia/Shanghai}"
 
-CONFIGURE_KYLIN_MIRROR="${CONFIGURE_KYLIN_MIRROR:-0}"
-CONFIGURE_EPEL_MIRROR="${CONFIGURE_EPEL_MIRROR:-1}"
-KYLIN_BASEURL="${KYLIN_BASEURL:-}"
-KYLIN_APPSTREAM_BASEURL="${KYLIN_APPSTREAM_BASEURL:-}"
-KYLIN_EXTRAS_BASEURL="${KYLIN_EXTRAS_BASEURL:-}"
-EPEL_MIRROR="${EPEL_MIRROR:-https://mirrors.ustc.edu.cn/epel}"
-YUM_DISABLED_REPOS="${YUM_DISABLED_REPOS:-docker-ce-*}"
-YUM_DISABLE_EXCLUDES="${YUM_DISABLE_EXCLUDES:-1}"
+OPENEULER_MIRROR="${OPENEULER_MIRROR:-https://repo.huaweicloud.com/openeuler}"
+MAVEN_CENTRAL_MIRROR="${MAVEN_CENTRAL_MIRROR:-https://repo.huaweicloud.com/repository/maven}"
 
 ENABLE_ROOT_SSH="${ENABLE_ROOT_SSH:-0}"
 ROOT_PASSWORD="${ROOT_PASSWORD:-}"
+export -n ROOT_PASSWORD
 
-CLONE_REPOS="${CLONE_REPOS:-1}"
-GIT_PROXY_PREFIX="${GIT_PROXY_PREFIX:-https://ghfast.top/}"
+CLONE_REPOS="${CLONE_REPOS:-0}"
+GIT_PROXY_PREFIX="${GIT_PROXY_PREFIX:-}"
 
 LLVM_CLANG_VERSION="${LLVM_CLANG_VERSION:-18.1.8}"
-LLVM_CLANG_DIR_NAME="${LLVM_CLANG_DIR_NAME:-clang+llvm-${LLVM_CLANG_VERSION}-x86_64-linux-gnu-ubuntu-18.04}"
+LLVM_CLANG_DIR_NAME="${LLVM_CLANG_DIR_NAME:-clang+llvm-${LLVM_CLANG_VERSION}-aarch64-linux-gnu}"
 LLVM_CLANG_HOME="${LLVM_CLANG_HOME:-${AMBARI_ENV_HOME}/${LLVM_CLANG_DIR_NAME}}"
-LLVM_CLANG_TAR="${LLVM_CLANG_TAR:-${LLVM_CLANG_DIR_NAME}.tar.xz}"
-LLVM_CLANG_URL="${LLVM_CLANG_URL:-https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_CLANG_VERSION}/clang%2Bllvm-${LLVM_CLANG_VERSION}-x86_64-linux-gnu-ubuntu-18.04.tar.xz}"
-LLVM_CLANG_MIRROR_URL="${LLVM_CLANG_MIRROR_URL:-https://ghfast.top/${LLVM_CLANG_URL}}"
 
-JDK8_HOME="${JDK8_HOME:-${AMBARI_ENV_HOME}/jdk1.8.0_202}"
-JDK8_TAR="${JDK8_TAR:-jdk-8u202-linux-x64.tar.gz}"
-JDK8_URL="${JDK8_URL:-https://repo.huaweicloud.com/java/jdk/8u202-b08/${JDK8_TAR}}"
+JDK8_HOME="${JDK8_HOME:-${AMBARI_ENV_HOME}/bisheng-jdk1.8.0_472}"
+JDK8_TAR="${JDK8_TAR:-bisheng-jdk-8u472-b11-linux-aarch64.tar.gz}"
+JDK8_URL="${JDK8_URL:-https://mirrors.huaweicloud.com/kunpeng/archive/compiler/bisheng_jdk/${JDK8_TAR}}"
 
-JDK17_VERSION="${JDK17_VERSION:-17.0.2}"
-JDK17_HOME="${JDK17_HOME:-${AMBARI_ENV_HOME}/jdk-${JDK17_VERSION}}"
-JDK17_TAR="${JDK17_TAR:-openjdk-${JDK17_VERSION}_linux-x64_bin.tar.gz}"
-JDK17_URL="${JDK17_URL:-https://mirrors.huaweicloud.com/openjdk/${JDK17_VERSION}/${JDK17_TAR}}"
+JDK17_VERSION="${JDK17_VERSION:-17.0.17}"
+JDK17_HOME="${JDK17_HOME:-${AMBARI_ENV_HOME}/bisheng-jdk-${JDK17_VERSION}}"
+JDK17_TAR="${JDK17_TAR:-bisheng-jdk-${JDK17_VERSION}-b11-linux-aarch64.tar.gz}"
+JDK17_URL="${JDK17_URL:-https://mirrors.huaweicloud.com/kunpeng/archive/compiler/bisheng_jdk/${JDK17_TAR}}"
 
 MAVEN_VERSION="${MAVEN_VERSION:-3.8.4}"
-MAVEN_HOME="${MAVEN_HOME:-${AMBARI_ENV_HOME}/apache-maven-${MAVEN_VERSION}}"
+MAVEN_HOME="${MAVEN_LEGACY_HOME:-${AMBARI_ENV_HOME}/apache-maven-${MAVEN_VERSION}}"
 MAVEN_TAR="${MAVEN_TAR:-apache-maven-${MAVEN_VERSION}-bin.tar.gz}"
 MAVEN_URL="${MAVEN_URL:-https://repo.huaweicloud.com/apache/maven/maven-3/${MAVEN_VERSION}/binaries/${MAVEN_TAR}}"
 MAVEN39_VERSION="${MAVEN39_VERSION:-3.9.6}"
@@ -86,13 +65,12 @@ IVY_URL="${IVY_URL:-https://mirrors.huaweicloud.com/apache/ant/ivy/${IVY_VERSION
 
 CMAKE_VERSION="${CMAKE_VERSION:-3.30.0}"
 CMAKE_HOME="${CMAKE_HOME:-${AMBARI_ENV_HOME}/cmake3}"
-CMAKE_SH="${CMAKE_SH:-cmake-${CMAKE_VERSION}-linux-x86_64.sh}"
-CMAKE_URL="${CMAKE_URL:-https://ghfast.top/https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/${CMAKE_SH}}"
+CMAKE_WHEEL_SHA256="${CMAKE_WHEEL_SHA256:-cbe32916158e6ca2f45f6e1dc4578a99f5c9ab6cfc7e4f812fae284d54c4749d}"
 
 R_VERSION="${R_VERSION:-4.4.2}"
-R_HOME="${R_HOME:-/usr/local/R-${R_VERSION}}"
+R_HOME="${R_PREFIX:-/usr/local/R-${R_VERSION}}"
 R_TAR="${R_TAR:-R-${R_VERSION}.tar.gz}"
-R_URL="${R_URL:-https://mirrors.ustc.edu.cn/CRAN/src/base/R-4/${R_TAR}}"
+R_URL="${R_URL:-https://mirrors.tuna.tsinghua.edu.cn/CRAN/src/base/R-4/${R_TAR}}"
 R_URLS=(
   "$R_URL"
   "https://mirrors.aliyun.com/CRAN/src/base/R-4/${R_TAR}"
@@ -104,14 +82,14 @@ R_URLS=(
 LIBGIT2_MIN_VERSION="${LIBGIT2_MIN_VERSION:-1.0.0}"
 LIBGIT2_VERSION="${LIBGIT2_VERSION:-1.7.2}"
 LIBGIT2_TAR="${LIBGIT2_TAR:-libgit2-${LIBGIT2_VERSION}.tar.gz}"
-LIBGIT2_URL="${LIBGIT2_URL:-https://ghfast.top/https://github.com/libgit2/libgit2/archive/refs/tags/v${LIBGIT2_VERSION}.tar.gz}"
+LIBGIT2_URL="${LIBGIT2_URL:-https://codeload.github.com/libgit2/libgit2/tar.gz/refs/tags/v${LIBGIT2_VERSION}}"
 
 PYTHON_VERSION="${PYTHON_VERSION:-3.7.12}"
 PYTHON_HOME="${PYTHON_HOME:-${AMBARI_ENV_HOME}/python-${PYTHON_VERSION}}"
 PYTHON_TAR="${PYTHON_TAR:-Python-${PYTHON_VERSION}.tgz}"
 PYTHON_URL="${PYTHON_URL:-https://repo.huaweicloud.com/python/${PYTHON_VERSION}/${PYTHON_TAR}}"
 PY37_VENV="${PY37_VENV:-${AMBARI_ENV_HOME}/virtual_env/hadoop_py37}"
-DEFAULT_PIP_INDEX_URL="${DEFAULT_PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple}"
+DEFAULT_PIP_INDEX_URL="${DEFAULT_PIP_INDEX_URL:-https://repo.huaweicloud.com/repository/pypi/simple}"
 PIP_INDEX_URL="${PIP_INDEX_URL:-$DEFAULT_PIP_INDEX_URL}"
 PIP_INDEX_URLS=(
   "$DEFAULT_PIP_INDEX_URL"
@@ -125,6 +103,7 @@ GET_PIP_URL="${GET_PIP_URL:-https://bootstrap.pypa.io/pip/3.7/get-pip.py}"
 MAVEN_LOCAL_REPO="${MAVEN_LOCAL_REPO:-/root/.m2/repository}"
 MAVEN_HTTP_OPTS="${MAVEN_HTTP_OPTS:--Dmaven.wagon.http.retryHandler.count=5 -Dmaven.wagon.rto=120000 -Dmaven.wagon.httpconnectionManager.ttlSeconds=120 -Dmaven.wagon.http.pool=false}"
 GRADLE_USER_HOME="${GRADLE_USER_HOME:-/root/.gradle}"
+CONDA_FORGE_URL="${CONDA_FORGE_URL:-https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge}"
 MINICONDA_HOME="${MINICONDA_HOME:-${AMBARI_ENV_HOME}/miniconda3}"
 DORIS_GCC_TOOLCHAIN_HOME="${DORIS_GCC_TOOLCHAIN_HOME:-${AMBARI_ENV_HOME}/doris-gcc-toolchain}"
 DORIS_GCC_TOOLCHAIN_VERSION="${DORIS_GCC_TOOLCHAIN_VERSION:-13}"
@@ -133,8 +112,8 @@ DORIS_NPM_CACHE="${DORIS_NPM_CACHE:-${DORIS_BUILD_CACHE_HOME}/npm}"
 DORIS_CCACHE_DIR="${DORIS_CCACHE_DIR:-${DORIS_BUILD_CACHE_HOME}/ccache}"
 DORIS_CCACHE_MAXSIZE="${DORIS_CCACHE_MAXSIZE:-50G}"
 DORIS_SOURCE_CACHE_DIR="${DORIS_SOURCE_CACHE_DIR:-${DORIS_BUILD_CACHE_HOME}/sources}"
-DORIS_APACHE_ORC_SOURCE_URL="${DORIS_APACHE_ORC_SOURCE_URL:-${GIT_PROXY_PREFIX}https://github.com/apache/doris-thirdparty/archive/refs/heads/orc.tar.gz}"
-DORIS_CLUCENE_SOURCE_URL="${DORIS_CLUCENE_SOURCE_URL:-${GIT_PROXY_PREFIX}https://github.com/apache/doris-thirdparty/archive/refs/heads/clucene.tar.gz}"
+DORIS_APACHE_ORC_SOURCE_URL="${DORIS_APACHE_ORC_SOURCE_URL:-https://codeload.github.com/apache/doris-thirdparty/tar.gz/refs/heads/orc}"
+DORIS_CLUCENE_SOURCE_URL="${DORIS_CLUCENE_SOURCE_URL:-https://codeload.github.com/apache/doris-thirdparty/tar.gz/refs/heads/clucene}"
 DORIS_NPM_REGISTRY="${DORIS_NPM_REGISTRY:-https://registry.npmmirror.com}"
 DORIS_THIRDPARTY_RELEASE="${DORIS_THIRDPARTY_RELEASE:-automation-2.1}"
 DORIS_THIRDPARTY_REPO_URL="${DORIS_THIRDPARTY_REPO_URL:-https://github.com/apache/doris-thirdparty/releases/download/${DORIS_THIRDPARTY_RELEASE}}"
@@ -145,23 +124,22 @@ TRINO_MAVEN_HOME="${TRINO_MAVEN_HOME:-${AMBARI_ENV_HOME}/apache-maven-${TRINO_MA
 TRINO_MAVEN_TAR="${TRINO_MAVEN_TAR:-apache-maven-${TRINO_MAVEN_VERSION}-bin.tar.gz}"
 TRINO_MAVEN_URL="${TRINO_MAVEN_URL:-https://repo.huaweicloud.com/apache/maven/maven-3/${TRINO_MAVEN_VERSION}/binaries/${TRINO_MAVEN_TAR}}"
 TRINO_MAVEN_ARCHIVE_URL="${TRINO_MAVEN_ARCHIVE_URL:-https://archive.apache.org/dist/maven/maven-3/${TRINO_MAVEN_VERSION}/binaries/${TRINO_MAVEN_TAR}}"
-TRINO_JDK_VERSION="${TRINO_JDK_VERSION:-23.0.2_7}"
 TRINO_JDK_DIR_VERSION="${TRINO_JDK_DIR_VERSION:-23.0.2+7}"
 TRINO_JDK_HOME="${TRINO_JDK_HOME:-${AMBARI_ENV_HOME}/jdk-${TRINO_JDK_DIR_VERSION}}"
-TRINO_JDK_TAR="${TRINO_JDK_TAR:-OpenJDK23U-jdk_x64_linux_hotspot_${TRINO_JDK_VERSION}.tar.gz}"
-TRINO_JDK_URL="${TRINO_JDK_URL:-https://github.com/JaneTTR-Bigdata/trino/releases/download/474/${TRINO_JDK_TAR}}"
-TRINO_JDK_MIRROR_URL="${TRINO_JDK_MIRROR_URL:-https://ghfast.top/${TRINO_JDK_URL}}"
+TRINO_JDK_TAR="${TRINO_JDK_TAR:-openjdk-23.0.2_linux-aarch64_bin.tar.gz}"
+TRINO_JDK_URL="${TRINO_JDK_URL:-https://repo.huaweicloud.com/openjdk/23.0.2/${TRINO_JDK_TAR}}"
+TRINO_JDK_MIRROR_URL="${TRINO_JDK_MIRROR_URL:-${GIT_PROXY_PREFIX}${TRINO_JDK_URL}}"
 TRINO_NODE_VERSION="${TRINO_NODE_VERSION:-22.14.0}"
 TRINO_NODE_CACHE_DIR="${TRINO_NODE_CACHE_DIR:-${MAVEN_LOCAL_REPO}/com/github/eirslett/node/${TRINO_NODE_VERSION}}"
-TRINO_NODE_RAW_TAR="${TRINO_NODE_RAW_TAR:-node-v${TRINO_NODE_VERSION}-linux-x64-glibc-217.tar.gz}"
-TRINO_NODE_RAW_URL="${TRINO_NODE_RAW_URL:-https://unofficial-builds.nodejs.org/download/release/v${TRINO_NODE_VERSION}/${TRINO_NODE_RAW_TAR}}"
-TRINO_NODE_MAVEN_TAR="${TRINO_NODE_MAVEN_TAR:-node-${TRINO_NODE_VERSION}-linux-x64.tar.gz}"
+TRINO_NODE_RAW_TAR="${TRINO_NODE_RAW_TAR:-node-v${TRINO_NODE_VERSION}-linux-arm64.tar.gz}"
+TRINO_NODE_RAW_URL="${TRINO_NODE_RAW_URL:-https://repo.huaweicloud.com/nodejs/v${TRINO_NODE_VERSION}/${TRINO_NODE_RAW_TAR}}"
+TRINO_NODE_MAVEN_TAR="${TRINO_NODE_MAVEN_TAR:-node-${TRINO_NODE_VERSION}-linux-arm64.tar.gz}"
 
 PHANTOMJS_VERSION="${PHANTOMJS_VERSION:-2.1.1}"
 PHANTOMJS_HOME="${PHANTOMJS_HOME:-${AMBARI_ENV_HOME}/phantomjs}"
-PHANTOMJS_TAR="${PHANTOMJS_TAR:-phantomjs-${PHANTOMJS_VERSION}-linux-x86_64.tar.bz2}"
-PHANTOMJS_URL="${PHANTOMJS_URL:-https://cdn.npmmirror.com/binaries/phantomjs/${PHANTOMJS_TAR}}"
-PHANTOMJS_MIRROR_URL="${PHANTOMJS_MIRROR_URL:-https://ghfast.top/https://github.com/Medium/phantomjs/releases/download/v${PHANTOMJS_VERSION}/${PHANTOMJS_TAR}}"
+PHANTOMJS_TAR="${PHANTOMJS_TAR:-phantomjs-${PHANTOMJS_VERSION}-linux-aarch64.tar.bz2}"
+PHANTOMJS_URL="${PHANTOMJS_URL:-https://github.com/liusheng/phantomjs/releases/download/${PHANTOMJS_VERSION}/${PHANTOMJS_TAR}}"
+PHANTOMJS_MIRROR_URL="${PHANTOMJS_MIRROR_URL:-https://ghfast.top/${PHANTOMJS_URL}}"
 PHANTOMJS_CDNURL="${PHANTOMJS_CDNURL:-https://cdn.npmmirror.com/binaries/phantomjs}"
 PHANTOMJS_OPENSSL_CONF="${PHANTOMJS_OPENSSL_CONF:-/dev/null}"
 
@@ -181,6 +159,7 @@ IMPALA_TOOLCHAIN_URL="${IMPALA_TOOLCHAIN_URL:-}"
 REQUIRE_IMPALA_ENV="${REQUIRE_IMPALA_ENV:-0}"
 
 MAVEN_REPOS=(
+  "central|https://repo.maven.apache.org/maven2"
   "aliyun|https://maven.aliyun.com/repository/public"
   "aliyun-central|https://maven.aliyun.com/repository/central"
   "huawei|https://repo.huaweicloud.com/repository/maven"
@@ -223,31 +202,31 @@ require_root() {
   fi
 }
 
-require_kylin10_sp3_x86() {
-  if [ ! -r /etc/os-release ]; then
-    die "/etc/os-release not found"
-  fi
-  # shellcheck disable=SC1091
+require_openeuler22_aarch64() {
   . /etc/os-release
-
-  local arch os_text
-  arch="$(uname -m)"
-  os_text="${ID:-} ${ID_LIKE:-} ${NAME:-} ${PRETTY_NAME:-} ${VERSION_ID:-} ${VERSION:-}"
-  if [ "$arch" != "x86_64" ] && [ "$arch" != "amd64" ]; then
-    die "this script supports Kylin V10 SP3 x86_64 only, current arch is ${arch}"
-  fi
-  if ! printf '%s\n' "$os_text" | grep -Eiq 'kylin'; then
-    die "this script supports Kylin V10 SP3 x86_64 only, current system is ${PRETTY_NAME:-${ID:-unknown} ${VERSION_ID:-unknown}}"
-  fi
-  if ! printf '%s\n' "$os_text" | grep -Eiq '(^|[^0-9])v?10([^0-9]|$)'; then
-    die "this script supports Kylin V10 SP3 x86_64 only, current system is ${PRETTY_NAME:-${ID:-unknown} ${VERSION_ID:-unknown}}"
-  fi
-  if ! printf '%s\n' "$os_text" | grep -Eiq 'sp[[:space:]_.-]*3|service[[:space:]_.-]*pack[[:space:]_.-]*3'; then
-    log "Kylin V10 detected but SP3 marker was not found in /etc/os-release; continuing for compatibility."
-  fi
+  [[ "${ID,,}" == openeuler && "$VERSION_ID" == 22.03 && "$(uname -m)" == aarch64 ]] ||
+    die "需要 openEuler 22.03 aarch64，当前为 $PRETTY_NAME $(uname -m)"
 }
 
 prepare_dirs() {
+  if mountpoint -q /data && [ "$AMBARI_ENV_HOME" = /opt/modules ]; then
+    if [ ! -e /opt/modules ] && [ ! -L /opt/modules ]; then
+      mkdir -p /data/opt/modules
+      ln -s /data/opt/modules /opt/modules
+    fi
+    local cache
+    for cache in /root/.gradle /root/.m2/repository; do
+      if [ ! -e "$cache" ] && [ ! -L "$cache" ]; then
+        mkdir -p "$(dirname "$cache")"
+        install -d -m 0700 "/data$cache"
+        ln -s "/data$cache" "$cache"
+      elif [ -L "$cache" ] && [ "$(readlink "$cache")" = "/data$cache" ]; then
+        chmod 0700 "/data$cache"
+      fi
+    done
+  elif [ -L /opt/modules ] && [[ $(readlink /opt/modules) == /data/* ]] && ! mountpoint -q /data; then
+    die "/opt/modules 指向数据盘，请先挂载 /data"
+  fi
   mkdir -p "$AMBARI_ENV_HOME" "$DOWNLOAD_DIR" "$LOG_DIR" /data
 }
 
@@ -261,168 +240,48 @@ detect_package_manager() {
   fi
 }
 
-configure_kylin_yum_mirror() {
-  local repo_file="/etc/yum.repos.d/ambari-env-kylin10.repo"
-
-  if [ "$CONFIGURE_KYLIN_MIRROR" = "1" ]; then
-    [ -n "$KYLIN_BASEURL" ] || die "CONFIGURE_KYLIN_MIRROR=1 requires KYLIN_BASEURL"
-    log "Writing Kylin repository: ${repo_file}"
-    cat >"$repo_file" <<EOF
-[ambari-kylin-baseos]
-name=Kylin V10 SP3 - BaseOS
-baseurl=${KYLIN_BASEURL%/}
-enabled=1
-gpgcheck=0
-EOF
-    if [ -n "$KYLIN_APPSTREAM_BASEURL" ]; then
-      cat >>"$repo_file" <<EOF
-
-[ambari-kylin-appstream]
-name=Kylin V10 SP3 - AppStream
-baseurl=${KYLIN_APPSTREAM_BASEURL%/}
-enabled=1
-gpgcheck=0
-EOF
-    fi
-    if [ -n "$KYLIN_EXTRAS_BASEURL" ]; then
-      cat >>"$repo_file" <<EOF
-
-[ambari-kylin-extras]
-name=Kylin V10 SP3 - Extras
-baseurl=${KYLIN_EXTRAS_BASEURL%/}
-enabled=1
-gpgcheck=0
-EOF
-    fi
-  else
-    log "Kylin repo rewrite skipped; using existing server sources."
+configure_openeuler_yum_mirror() {
+  local repo="${OPENEULER_REPO_FILE:-/etc/yum.repos.d/openEuler.repo}" release tmp
+  release=$(sed -nE 's/^openEuler release (22\.03) \(?(LTS)([- ]SP[0-9]+)?\)?$/openEuler-\1-\2\3/p' /etc/openEuler-release | tr ' ' '-')
+  [[ -n $release && $OPENEULER_MIRROR == https://* ]] || die "无法确定 openEuler 发行版或 HTTPS 镜像地址"
+  local base="${OPENEULER_MIRROR%/}/$release"
+  curl -fsSL --retry 3 "$base/OS/aarch64/repodata/repomd.xml" -o /dev/null
+  test -r /etc/pki/rpm-gpg/RPM-GPG-KEY-openEuler || die "缺少 openEuler RPM 签名公钥"
+  tmp=$(mktemp "${repo}.XXXXXX")
+  # 就地更新发行版仓库字段，保留其他仓库、凭据、代理和原始注释。
+  if ! awk -v base="$base" '
+    BEGIN {
+      path["OS"]="OS/$basearch"; path["everything"]="everything/$basearch"
+      path["EPOL"]="EPOL/main/$basearch"; path["update"]="update/$basearch"
+      path["debuginfo"]="debuginfo/$basearch"; path["source"]="source"; path["update-source"]="update/source"
+    }
+    /^[[:space:]]*\[/ { id=$0; sub(/^[[:space:]]*\[/,"",id); sub(/\].*$/,"",id) }
+    id in path && /^[[:space:]]*(baseurl|metalink|mirrorlist)[[:space:]]*=/ {
+      if (!written[id]++) print "baseurl=" base "/" path[id] "/"
+      next
+    }
+    id in path && /^[[:space:]]*gpgkey[[:space:]]*=/ { print "gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-openEuler"; next }
+    id in path && /^[[:space:]]*gpgcheck[[:space:]]*=/ { print "gpgcheck=1"; next }
+    { print }
+    END { if (!written["OS"] || !written["everything"] || !written["EPOL"] || !written["update"]) exit 1 }
+  ' "$repo" >"$tmp"; then
+    rm -f "$tmp"
+    die "请检查 openEuler-repos 包提供的 $repo，缺少发行版仓库"
   fi
-
-  if [ "$CONFIGURE_EPEL_MIRROR" = "1" ]; then
-    local epel_file="/etc/yum.repos.d/ambari-env-epel8.repo"
-    local epel="${EPEL_MIRROR%/}"
-    log "Writing EPEL 8 repository: ${epel_file}"
-    cat >"$epel_file" <<EOF
-[ambari-epel]
-name=EPEL 8 for Kylin V10 x86_64
-baseurl=${epel}/8/Everything/\$basearch/
-enabled=1
-gpgcheck=0
-skip_if_unavailable=1
-EOF
-  fi
-}
-
-disable_problem_repos() {
-  local repo_file
-
-  for repo_file in /etc/yum.repos.d/docker-ce*.repo; do
-    [ -e "$repo_file" ] || continue
-    sed -i -E 's/^([[:space:]]*enabled[[:space:]]*=[[:space:]]*)1[[:space:]]*$/\10/' "$repo_file"
-  done
-}
-
-PKG_MANAGER=""
-PKG_REPO_ARGS=()
-
-set_pkg_repo_args() {
-  PKG_REPO_ARGS=()
-  if [ "$CONFIGURE_KYLIN_MIRROR" = "1" ]; then
-    PKG_REPO_ARGS=(
-      --disablerepo="*"
-      --enablerepo=ambari-kylin-baseos
-    )
-    [ -n "$KYLIN_APPSTREAM_BASEURL" ] && PKG_REPO_ARGS+=(--enablerepo=ambari-kylin-appstream)
-    [ -n "$KYLIN_EXTRAS_BASEURL" ] && PKG_REPO_ARGS+=(--enablerepo=ambari-kylin-extras)
-    [ "$CONFIGURE_EPEL_MIRROR" = "1" ] && PKG_REPO_ARGS+=(--enablerepo=ambari-epel)
-  elif [ -n "$YUM_DISABLED_REPOS" ]; then
-    PKG_REPO_ARGS=(--disablerepo="$YUM_DISABLED_REPOS")
-  fi
-  if [ "$YUM_DISABLE_EXCLUDES" = "1" ]; then
-    PKG_REPO_ARGS+=(--disableexcludes=all)
-  fi
-}
-
-pkg_with_repos() {
-  "$PKG_MANAGER" "${PKG_REPO_ARGS[@]}" "$@"
-}
-
-configure_mariadb_repo_hotfixes() {
-  local repo_file="/etc/yum.repos.d/mariadb.repo"
-  local mariadb_arch
-  case "$(uname -m)" in
-    x86_64) mariadb_arch="amd64" ;;
-    aarch64) mariadb_arch="aarch64" ;;
-    *) mariadb_arch="" ;;
-  esac
-
-  if [ ! -f "$repo_file" ] && [ -n "$mariadb_arch" ] && rpm -q MariaDB-shared >/dev/null 2>&1; then
-    cat >"$repo_file" <<EOF
-[mariadb]
-module_hotfixes=1
-name = MariaDB
-baseurl = https://mirrors.aliyun.com/mariadb/yum/10.11/rocky8-${mariadb_arch}
-gpgkey = https://mirrors.aliyun.com/mariadb/yum/RPM-GPG-KEY-MariaDB
-gpgcheck = 1
-enabled = 1
-EOF
-  fi
-
-  if [ -f "$repo_file" ] && ! grep -q '^module_hotfixes=' "$repo_file"; then
-    sed -i '/^\[mariadb\]/a module_hotfixes=1' "$repo_file"
-  fi
-}
-
-install_mariadb_devel_headers() {
-  if [ -f /usr/include/mysql/mysql.h ]; then
-    return
-  fi
-
-  configure_mariadb_repo_hotfixes
-  if "$PKG_MANAGER" -q --setopt=mariadb.module_hotfixes=true list MariaDB-devel >/dev/null 2>&1; then
-    "$PKG_MANAGER" -y --setopt=mariadb.module_hotfixes=true install MariaDB-devel
-    return
-  fi
-
-  pkg_with_repos -y install mariadb-devel || pkg_with_repos -y install mariadb-connector-c-devel
-}
-
-install_required_packages() {
-  if pkg_with_repos -y install "$@"; then
-    return
-  fi
-
-  log "Batch package install failed; retrying required packages one by one."
-  local package failed=0
-  for package in "$@"; do
-    if ! pkg_with_repos -y install "$package"; then
-      log "Required package unavailable: ${package}"
-      failed=1
-    fi
-  done
-
-  [ "$failed" -eq 0 ] || die "one or more required packages are unavailable; fix Kylin yum/dnf repositories and rerun"
+  chmod --reference="$repo" "$tmp"
+  chown --reference="$repo" "$tmp"
+  if cmp -s "$tmp" "$repo"; then rm -f "$tmp"; else mv -f "$tmp" "$repo"; fi
 }
 
 install_packages() {
-  log "Installing Kylin build dependencies"
+  log "安装 openEuler 构建依赖"
   detect_package_manager
-  disable_problem_repos
-  set_pkg_repo_args
-  configure_mariadb_repo_hotfixes
-  pkg_with_repos clean all || true
-  pkg_with_repos makecache -y || true
-
-  pkg_with_repos -y install dnf-plugins-core yum-utils || true
-  pkg_with_repos config-manager --set-enabled powertools >/dev/null 2>&1 || true
-  pkg_with_repos config-manager --set-enabled PowerTools >/dev/null 2>&1 || true
-  pkg_with_repos config-manager --set-enabled crb >/dev/null 2>&1 || true
-  pkg_with_repos config-manager --set-disabled docker-ce-stable docker-ce-test docker-ce-nightly >/dev/null 2>&1 || true
-
-  pkg_with_repos -y groupinstall "Development Tools" || true
+  local dnf=("$PKG_MANAGER" '--disablerepo=*' --enablerepo=OS,everything,EPOL,update)
+  "${dnf[@]}" -q makecache
 
   local core_packages=(
     ca-certificates
+    dnf-plugins-core
     openssh-clients
     openssh-server
     passwd
@@ -445,7 +304,7 @@ install_packages() {
     autoconf
     automake
     libtool
-    vim
+    vim-enhanced
     lsof
     iproute
     less
@@ -474,12 +333,12 @@ install_packages() {
     python3-devel
     postgresql
     postgresql-server
-    postgresql-devel
+    postgresql-server-devel
     perl
     tar
     rpm-build
-    kylin-rpm-config
-    kylin-lsb
+    openEuler-rpm-config
+    openeuler-lsb
     cppunit-devel
     pkgconf
     m4
@@ -488,7 +347,6 @@ install_packages() {
     sharutils
     fuse
     fuse-devel
-    fuse-libs
     cyrus-sasl-devel
     asciidoc
     xmlto
@@ -519,8 +377,11 @@ install_packages() {
     libuv-devel
     openblas-devel
     lapack-devel
-    glibc-langpack-en
-    glibc-langpack-zh
+    glibc-locale-archive
+    mariadb-devel
+    protobuf-compiler
+    ninja-build
+    createrepo_c
     which
   )
 
@@ -564,13 +425,13 @@ install_packages() {
     texlive-collection-fontsrecommended
   )
 
-  install_required_packages "${core_packages[@]}"
-  install_mariadb_devel_headers
-
-  local package
+  "${dnf[@]}" -y install "${core_packages[@]}"
+  local available package selected=()
+  available=$("${dnf[@]}" -q repoquery --qf '%{name}' "${optional_packages[@]}" | sort -u)
   for package in "${optional_packages[@]}"; do
-    pkg_with_repos -y install "$package" || log "Optional package unavailable, skipped: ${package}"
+    if grep -Fxq "$package" <<<"$available"; then selected+=("$package"); fi
   done
+  if (( ${#selected[@]} )); then "${dnf[@]}" -y install "${selected[@]}"; fi
 }
 
 configure_system_basics() {
@@ -578,7 +439,7 @@ configure_system_basics() {
   timedatectl set-timezone "$TIMEZONE" >/dev/null 2>&1 || ln -snf "/usr/share/zoneinfo/${TIMEZONE}" /etc/localtime
   localectl set-locale LANG=en_US.UTF-8 >/dev/null 2>&1 || true
 
-  ssh-keygen -A >/dev/null 2>&1 || true
+  ssh-keygen -A
 
   if [ "$ENABLE_ROOT_SSH" = "1" ]; then
     set_sshd_option PermitRootLogin yes
@@ -591,7 +452,9 @@ configure_system_basics() {
   fi
 
   if command -v systemctl >/dev/null 2>&1; then
-    systemctl enable --now sshd >/dev/null 2>&1 || true
+    sshd -t
+    systemctl enable --now sshd
+    if [ "$ENABLE_ROOT_SSH" = 1 ]; then systemctl reload sshd; fi
   else
     service sshd start >/dev/null 2>&1 || true
   fi
@@ -623,7 +486,7 @@ download_file() {
   mkdir -p "$(dirname "$target")"
   log "Downloading $url"
   rm -f "$tmp"
-  curl -fL --retry 5 --retry-delay 2 --connect-timeout 30 -o "$tmp" "$url"
+  curl -fsSL --retry 5 --retry-delay 2 --connect-timeout 30 -o "$tmp" "$url"
   [ -s "$tmp" ] || die "download produced an empty file: $url"
   mv -f "$tmp" "$target"
 }
@@ -644,7 +507,7 @@ download_file_from_urls() {
     tmp="${target}.tmp.$$"
     rm -f "$tmp"
     log "Downloading $url"
-    if curl -fL --retry 3 --retry-delay 2 --connect-timeout 30 -o "$tmp" "$url"; then
+    if curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 30 -o "$tmp" "$url"; then
       if [ -s "$tmp" ]; then
         mv -f "$tmp" "$target"
         return
@@ -692,7 +555,7 @@ ensure_doris_thirdparty() {
   for url in "${DORIS_THIRDPARTY_MIRROR_URL}/${asset}" "${DORIS_THIRDPARTY_REPO_URL}/${asset}"; do
     rm -f "$tmp"
     log "Downloading $url"
-    if curl -fL --retry 5 --retry-delay 5 --connect-timeout 30 -o "$tmp" "$url"; then
+    if curl -fsSL --retry 5 --retry-delay 5 --connect-timeout 30 -o "$tmp" "$url"; then
       if printf '%s  %s\n' "$sha" "$tmp" | sha256sum -c - >/dev/null 2>&1; then
         mv -f "$tmp" "$target"
         chmod 0644 "$target"
@@ -718,7 +581,6 @@ prepare_doris_build_cache() {
   if command -v npm >/dev/null 2>&1; then
     npm config set cache "$DORIS_NPM_CACHE" --global >/dev/null 2>&1 || true
     npm config set registry "$DORIS_NPM_REGISTRY" --global >/dev/null 2>&1 || true
-    npm config set strict-ssl false --global >/dev/null 2>&1 || true
     npm config set prefer-offline true --global >/dev/null 2>&1 || true
     npm config set fetch-retries 5 --global >/dev/null 2>&1 || true
     npm config set fetch-retry-mintimeout 20000 --global >/dev/null 2>&1 || true
@@ -730,29 +592,41 @@ prepare_doris_build_cache() {
   fi
 }
 
+install_phantomjs_libraries() (
+  # ARM 发行件需要 ICU 55 和 OpenSSL 1.0，只向 PhantomJS 子进程提供对应 ABI。
+  local target="$PHANTOMJS_HOME/lib" stage path sum archive
+  if [ -f "$target/libicui18n.so.55" ] && [ -f "$target/libssl.so.1.0.0" ]; then return; fi
+  stage=$(mktemp -d "$PHANTOMJS_HOME/.libs.XXXXXX")
+  trap 'rm -rf -- "$stage"' EXIT
+  mkdir "$stage/private"
+  while read -r path sum; do
+    archive="$DOWNLOAD_DIR/${path##*/}"
+    download_file "https://repo.huaweicloud.com/ubuntu-ports/pool/main/$path" "$archive"
+    printf '%s  %s\n' "$sum" "$archive" | sha256sum -c -
+    ar p "$archive" data.tar.xz | tar -xJ -C "$stage"
+  done <<'LIBS'
+i/icu/libicu55_55.1-7ubuntu0.5_arm64.deb 90f2b76bd938f18efbdb5f866d409308eb37578b5b0faeba03197ad954822ece
+o/openssl/libssl1.0.0_1.0.2g-1ubuntu4.20_arm64.deb c2f4991e9d2665465b04f363ffbaa0baf19befe3616bd1d95f27bd9757bc1295
+LIBS
+  cp -L "$stage"/lib/aarch64-linux-gnu/{libssl,libcrypto}.so.1.0.0 \
+    "$stage"/usr/lib/aarch64-linux-gnu/{libicui18n,libicuuc,libicudata}.so.55 "$stage/private/"
+  mv -T "$stage/private" "$target"
+)
+
 install_phantomjs() {
   log "Installing PhantomJS for Tez UI builds"
-  local arch archive tmp_dir extracted phantom_bin phantom_real
-  arch="$(uname -m)"
-  case "$arch" in
-    x86_64 | amd64) ;;
-    *) die "PhantomJS prebuilt defaults are for x86_64; override PHANTOMJS_* variables for ${arch}" ;;
-  esac
+  local archive phantom_bin phantom_real
 
   if [ -x "${PHANTOMJS_HOME}/bin/phantomjs" ]; then
     log "PhantomJS exists, skip download: ${PHANTOMJS_HOME}"
   else
     archive="${DOWNLOAD_DIR}/${PHANTOMJS_TAR}"
-    download_file_from_urls "$archive" "$PHANTOMJS_URL" "$PHANTOMJS_MIRROR_URL"
-    tmp_dir="$(mktemp -d)"
-    tar -xjf "$archive" -C "$tmp_dir"
-    extracted="$(tar -tjf "$archive" | sed -n '1s#/.*##p')"
-    [ -n "$extracted" ] || die "failed to inspect PhantomJS archive: $archive"
-    rm -rf "$PHANTOMJS_HOME"
-    mv "$tmp_dir/$extracted" "$PHANTOMJS_HOME"
-    rm -rf "$tmp_dir"
+    download_file_from_urls "$archive" "$PHANTOMJS_MIRROR_URL" "$PHANTOMJS_URL"
+    printf '%s  %s\n' "${PHANTOMJS_SHA256:-f7151a2ecb56da91b3fd20a23124cefeb4d46f73e1d9c63f954fa7dfada397a1}" "$archive" | sha256sum -c -
+    extract_archive_once "$archive" "$AMBARI_ENV_HOME" "$PHANTOMJS_HOME"
   fi
 
+  install_phantomjs_libraries
   phantom_bin="${PHANTOMJS_HOME}/bin/phantomjs"
   phantom_real="${PHANTOMJS_HOME}/bin/phantomjs.real"
   if [ ! -x "$phantom_real" ]; then
@@ -761,26 +635,24 @@ install_phantomjs() {
   cat >"$phantom_bin" <<'EOF'
 #!/usr/bin/env bash
 export OPENSSL_CONF="${PHANTOMJS_OPENSSL_CONF:-/dev/null}"
-exec "$(dirname "$0")/phantomjs.real" "$@"
+bin=$(dirname "$(readlink -f "$0")")
+export LD_LIBRARY_PATH="$bin/../lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$bin/phantomjs.real" "$@"
 EOF
   chmod +x "$phantom_bin" "$phantom_real"
   ln -sf "${PHANTOMJS_HOME}/bin/phantomjs" /usr/local/bin/phantomjs
+  "$phantom_bin" --version
 }
 
 install_trino_toolchain() {
   log "Installing Trino build toolchain"
-  local arch raw_node renamed_node tmp_node_dir extracted_node
-  arch="$(uname -m)"
-  case "$arch" in
-    x86_64 | amd64) ;;
-    *) die "Trino toolchain defaults are for x86_64; override TRINO_* variables for ${arch}" ;;
-  esac
+  local raw_node renamed_node
 
   if [ -d "$TRINO_MAVEN_HOME" ]; then
     log "Trino Maven exists, skip download: $TRINO_MAVEN_HOME"
   else
     download_file_from_urls "${DOWNLOAD_DIR}/${TRINO_MAVEN_TAR}" "$TRINO_MAVEN_URL" "$TRINO_MAVEN_ARCHIVE_URL"
-    extract_tar_gz_once "${DOWNLOAD_DIR}/${TRINO_MAVEN_TAR}" "$AMBARI_ENV_HOME" "$TRINO_MAVEN_HOME"
+    extract_archive_once "${DOWNLOAD_DIR}/${TRINO_MAVEN_TAR}" "$AMBARI_ENV_HOME" "$TRINO_MAVEN_HOME"
   fi
   write_maven_settings "$TRINO_MAVEN_HOME"
 
@@ -788,7 +660,7 @@ install_trino_toolchain() {
     log "Trino JDK exists, skip download: $TRINO_JDK_HOME"
   else
     download_file_from_urls "${DOWNLOAD_DIR}/${TRINO_JDK_TAR}" "$TRINO_JDK_MIRROR_URL" "$TRINO_JDK_URL"
-    extract_tar_gz_once "${DOWNLOAD_DIR}/${TRINO_JDK_TAR}" "$AMBARI_ENV_HOME" "$TRINO_JDK_HOME"
+    extract_archive_once "${DOWNLOAD_DIR}/${TRINO_JDK_TAR}" "$AMBARI_ENV_HOME" "$TRINO_JDK_HOME"
   fi
 
   mkdir -p "$TRINO_NODE_CACHE_DIR"
@@ -796,13 +668,9 @@ install_trino_toolchain() {
   renamed_node="${TRINO_NODE_CACHE_DIR}/${TRINO_NODE_MAVEN_TAR}"
   if [ ! -s "$renamed_node" ]; then
     download_file "$TRINO_NODE_RAW_URL" "$raw_node"
-    tmp_node_dir="$(mktemp -d)"
-    tar -xzf "$raw_node" -C "$tmp_node_dir"
-    extracted_node="$(tar -tzf "$raw_node" | sed -n '1s#/.*##p')"
-    [ -n "$extracted_node" ] || die "failed to inspect Node archive: $raw_node"
-    mv "$tmp_node_dir/$extracted_node" "$tmp_node_dir/node-v${TRINO_NODE_VERSION}-linux-x64"
-    tar -zcf "$renamed_node" -C "$tmp_node_dir" "node-v${TRINO_NODE_VERSION}-linux-x64"
-    rm -rf "$tmp_node_dir"
+    tar -tzf "$raw_node" >/dev/null
+    ln -f "$raw_node" "$renamed_node"
+
   else
     log "Trino Node Maven artifact exists: $renamed_node"
   fi
@@ -823,23 +691,25 @@ prepare_superset_build_cache() {
   [ -x "${MINICONDA_HOME}/bin/conda" ] || die "conda not found: ${MINICONDA_HOME}/bin/conda"
   if [ -x "${MINICONDA_HOME}/bin/python" ]; then
     PIP_CACHE_DIR="$SUPERSET_PIP_CACHE_DIR" "${MINICONDA_HOME}/bin/python" -m pip install \
-      --upgrade \
       conda-pack \
-      -i "$PIP_INDEX_URL" || log "Base conda-pack could not be prepared; package build will use the active environment if available."
+      -i "$PIP_INDEX_URL"
   fi
 
-  CONDA_PKGS_DIRS="$SUPERSET_CONDA_PKGS_DIR" "${MINICONDA_HOME}/bin/conda" create \
-    -p "$SUPERSET_SEED_ENV" \
-    -c conda-forge \
-    python=3.9.19 "nodejs>=18,<19" libffi openssl pip setuptools wheel conda-pack babel \
-    -y || log "Superset seed conda env could not be fully prepared; package build will retry with the persistent cache."
-
-  if [ -x "${SUPERSET_SEED_ENV}/bin/python" ]; then
-    PIP_CACHE_DIR="$SUPERSET_PIP_CACHE_DIR" "${SUPERSET_SEED_ENV}/bin/python" -m pip install \
-      --upgrade \
-      gevent==24.2.1 pymysql psycopg2-binary conda-pack babel \
-      -i "$PIP_INDEX_URL" || log "Superset seed pip packages could not be fully prepared; package build will retry."
+  if [ ! -x "$SUPERSET_SEED_ENV/bin/node" ]; then
+    CONDA_PKGS_DIRS="$SUPERSET_CONDA_PKGS_DIR" "$MINICONDA_HOME/bin/conda" create \
+      -y -p "$SUPERSET_SEED_ENV" --override-channels -c "$CONDA_FORGE_URL" \
+      python=3.9.19 'nodejs>=18,<19' libffi openssl pip setuptools wheel conda-pack babel
   fi
+  if ! "$SUPERSET_SEED_ENV/bin/python" -c \
+      'import gevent, pymysql, psycopg2, conda_pack, babel; assert gevent.__version__ == "24.2.1"' 2>/dev/null; then
+    # gevent 24.2.1 在 CPython 3.9/aarch64 上需要源码构建，固定兼容的 Cython。
+    local constraints="$SUPERSET_BUILD_CACHE_HOME/gevent-build-constraints.txt"
+    printf '%s\n' 'Cython==3.0.12' 'setuptools<76' >"$constraints"
+    PIP_CONSTRAINT="$constraints" PIP_CACHE_DIR="$SUPERSET_PIP_CACHE_DIR" \
+      "$SUPERSET_SEED_ENV/bin/python" -m pip install -i "$PIP_INDEX_URL" gevent==24.2.1 pymysql psycopg2-binary
+  fi
+  "$SUPERSET_SEED_ENV/bin/python" -c 'import gevent, pymysql, psycopg2, conda_pack, babel'
+
 }
 
 repair_impala_python2_distutils() {
@@ -942,65 +812,44 @@ prepare_impala_build_env() {
   fi
 }
 
-extract_tar_gz_once() {
-  local archive="$1"
-  local dest="$2"
-  local expected_dir="$3"
-
-  if [ -d "$expected_dir" ]; then
-    log "Directory exists, skip extract: $expected_dir"
+extract_archive_once() (
+  local archive="$1" dest="$2" expected="$3" stage
+  if [ -d "$expected" ]; then
+    log "已安装 $expected"
     return
   fi
-
-  log "Extracting $archive to $dest"
   mkdir -p "$dest"
-  tar -xzf "$archive" -C "$dest"
-  [ -d "$expected_dir" ] || die "expected directory not found after extract: $expected_dir"
-}
+  stage=$(mktemp -d "$dest/.extract.XXXXXX")
+  trap 'rm -rf -- "$stage"' EXIT
+  case "$archive" in
+    *.zip) unzip -q "$archive" -d "$stage" ;;
+    *) tar --no-same-owner -xf "$archive" -C "$stage" ;;
+  esac
+  local roots=("$stage"/*)
+  [[ ${#roots[@]} == 1 && -d ${roots[0]} ]] || die "归档目录结构异常：$archive"
+  mv -T -- "${roots[0]}" "$expected"
+)
 
-extract_zip_once() {
-  local archive="$1"
-  local dest="$2"
-  local expected_dir="$3"
-
-  if [ -d "$expected_dir" ]; then
-    log "Directory exists, skip extract: $expected_dir"
-    return
-  fi
-
-  log "Extracting $archive to $dest"
-  mkdir -p "$dest"
-  unzip -q "$archive" -d "$dest"
-  [ -d "$expected_dir" ] || die "expected directory not found after extract: $expected_dir"
-}
-
-compiler_major() {
-  local compiler="$1"
-  "$compiler" --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9]*\).*/\1/p' | head -1
-}
+clang_smoke_test() (
+  local tmp
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  printf '#include <iostream>\nint main() { std::cout << "clang++ OK"; }\n' |
+    "$LLVM_CLANG_HOME/bin/clang++" -x c++ -std=c++17 - -o "$tmp/check" && "$tmp/check"
+)
 
 install_doris_clang() {
-  local system_clang_major=""
-  local archive="${DOWNLOAD_DIR}/${LLVM_CLANG_TAR}"
-
-  if command -v clang >/dev/null 2>&1; then
-    system_clang_major="$(compiler_major "$(command -v clang)")"
-    if [ -n "$system_clang_major" ] && [ "$system_clang_major" -ge 16 ]; then
-      log "System clang is suitable for Doris: $(clang --version | head -1)"
-      return
-    fi
+  if [ ! -x "$LLVM_CLANG_HOME/bin/clang++" ]; then
+    install_miniconda
+    "$MINICONDA_HOME/bin/conda" create -y --override-channels -c "$CONDA_FORGE_URL" \
+      -p "$LLVM_CLANG_HOME" "clangxx=$LLVM_CLANG_VERSION" "lld=$LLVM_CLANG_VERSION"
   fi
-
-  if [ -x "${LLVM_CLANG_HOME}/bin/clang" ]; then
-    log "Doris LLVM/Clang exists: ${LLVM_CLANG_HOME}"
-    return
-  fi
-
-  log "Installing LLVM/Clang ${LLVM_CLANG_VERSION} for Doris builds"
-  download_file_from_urls "$archive" "$LLVM_CLANG_MIRROR_URL" "$LLVM_CLANG_URL"
-  mkdir -p "$AMBARI_ENV_HOME"
-  tar -xf "$archive" -C "$AMBARI_ENV_HOME"
-  [ -x "${LLVM_CLANG_HOME}/bin/clang" ] || die "clang not found after extract: ${LLVM_CLANG_HOME}"
+  # 编译目标使用本机 openEuler 的头文件与运行库，避免产物引用 Conda 的 GLIBCXX。
+  local driver
+  for driver in clang clang++; do
+    printf '%s\n' '--target=aarch64-linux-gnu' '--gcc-toolchain=/usr' '--sysroot=/' >"$LLVM_CLANG_HOME/bin/$driver.cfg"
+  done
+  clang_smoke_test
 }
 
 miniconda_platform() {
@@ -1015,38 +864,35 @@ install_miniconda() {
   log "Installing Miniconda for Hue builds"
   local platform installer installer_path primary_url fallback_url
   platform="$(miniconda_platform)"
-  installer="${MINICONDA_INSTALLER:-Miniconda3-latest-${platform}.sh}"
+  installer="${MINICONDA_INSTALLER:-Miniconda3-py312_25.3.1-1-${platform}.sh}"
   installer_path="${DOWNLOAD_DIR}/${installer}"
-  primary_url="${MINICONDA_URL:-https://mirrors.ustc.edu.cn/anaconda/miniconda/${installer}}"
+  primary_url="${MINICONDA_URL:-https://mirrors.tuna.tsinghua.edu.cn/anaconda/miniconda/${installer}}"
   fallback_url="https://repo.anaconda.com/miniconda/${installer}"
 
   if [ -x "${MINICONDA_HOME}/bin/conda" ]; then
     log "Miniconda exists, skip install: ${MINICONDA_HOME}"
   else
     download_file_from_urls "$installer_path" "$primary_url" "$fallback_url"
+    printf '%s  %s\n' "${MINICONDA_SHA256:-4b8078ef311bad880b2497c098d734cd0e7316410a4f4fa1a8dbf6ab9ade98ea}" "$installer_path" | sha256sum -c -
     bash "$installer_path" -b -p "$MINICONDA_HOME"
   fi
 
-  cat >"/root/.condarc" <<'EOF'
+  cat >"$MINICONDA_HOME/.condarc" <<'EOF'
 channels:
   - conda-forge
-  - defaults
 show_channel_urls: true
 remote_connect_timeout_secs: 20
 remote_read_timeout_secs: 120
 remote_max_retries: 5
 repodata_threads: 1
-default_channels:
-  - https://mirrors.ustc.edu.cn/anaconda/pkgs/main
-  - https://mirrors.ustc.edu.cn/anaconda/pkgs/r
 custom_channels:
-  conda-forge: https://mirrors.ustc.edu.cn/anaconda/cloud
+  conda-forge: https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud
 EOF
 }
 
 install_doris_gcc_toolchain() {
   log "Installing conda GCC toolchain for Doris builds"
-  local gcc_bin="${DORIS_GCC_TOOLCHAIN_HOME}/bin/x86_64-conda-linux-gnu-g++"
+  local gcc_bin="${DORIS_GCC_TOOLCHAIN_HOME}/bin/aarch64-conda-linux-gnu-g++"
 
   if [ -x "$gcc_bin" ]; then
     log "Doris conda GCC toolchain exists, skip install: ${DORIS_GCC_TOOLCHAIN_HOME}"
@@ -1057,120 +903,115 @@ install_doris_gcc_toolchain() {
   "${MINICONDA_HOME}/bin/conda" create \
     -p "$DORIS_GCC_TOOLCHAIN_HOME" \
     -y \
-    -c conda-forge \
-    "gcc_linux-64=${DORIS_GCC_TOOLCHAIN_VERSION}" \
-    "gxx_linux-64=${DORIS_GCC_TOOLCHAIN_VERSION}"
+    --override-channels -c "$CONDA_FORGE_URL" \
+    "gcc_linux-aarch64=${DORIS_GCC_TOOLCHAIN_VERSION}" \
+    "gxx_linux-aarch64=${DORIS_GCC_TOOLCHAIN_VERSION}"
 }
 
 install_jdks() {
-  local arch
-  arch="$(uname -m)"
-  if [ "$arch" != "x86_64" ] && [ "$arch" != "amd64" ]; then
-    die "default JDK URLs are for x86_64; override JDK8_URL/JDK8_HOME/JDK17_URL/JDK17_HOME for ${arch}"
-  fi
-
   log "Installing JDK 8 and JDK 17"
   download_file "$JDK8_URL" "${DOWNLOAD_DIR}/${JDK8_TAR}"
-  extract_tar_gz_once "${DOWNLOAD_DIR}/${JDK8_TAR}" "$AMBARI_ENV_HOME" "$JDK8_HOME"
+  printf '%s  %s\n' "${JDK8_SHA256:-b5366023c742a29e0527c0c2d6bdd207a625084969e2693a248a0f328ad2c031}" "$DOWNLOAD_DIR/$JDK8_TAR" | sha256sum -c -
+  extract_archive_once "${DOWNLOAD_DIR}/${JDK8_TAR}" "$AMBARI_ENV_HOME" "$JDK8_HOME"
 
   download_file "$JDK17_URL" "${DOWNLOAD_DIR}/${JDK17_TAR}"
-  extract_tar_gz_once "${DOWNLOAD_DIR}/${JDK17_TAR}" "$AMBARI_ENV_HOME" "$JDK17_HOME"
+  printf '%s  %s\n' "${JDK17_SHA256:-64612c46d843a6123775cdc15e88e1b48e3ded0e59e1bb9722d6907541fb72cc}" "$DOWNLOAD_DIR/$JDK17_TAR" | sha256sum -c -
+  extract_archive_once "${DOWNLOAD_DIR}/${JDK17_TAR}" "$AMBARI_ENV_HOME" "$JDK17_HOME"
 }
 
-install_cmake() {
-  log "Installing CMake ${CMAKE_VERSION}"
-  local cmake_path="${DOWNLOAD_DIR}/${CMAKE_SH}"
-
-  if [ -x "${CMAKE_HOME}/bin/cmake" ]; then
-    log "CMake exists, skip install: ${CMAKE_HOME}"
-    return
-  fi
-
-  download_file "$CMAKE_URL" "$cmake_path"
-  mkdir -p "$CMAKE_HOME"
-  bash "$cmake_path" --skip-license --prefix="$CMAKE_HOME"
-}
+install_cmake() (
+  if [ -x "$CMAKE_HOME/bin/cmake" ]; then return; fi
+  log "安装 CMake $CMAKE_VERSION 的 ARM64 官方 wheel"
+  local stage
+  stage=$(mktemp -d "$AMBARI_ENV_HOME/.cmake.XXXXXX")
+  trap 'rm -rf -- "$stage"' EXIT
+  local wheel="cmake-$CMAKE_VERSION-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl"
+  local path="packages/1e/fd/447ee6f5fe16a9189484b80fdf8492d30437734c335bcd159da91950da94/$wheel"
+  download_file_from_urls "$DOWNLOAD_DIR/$wheel" \
+    "${CMAKE_URL:-https://repo.huaweicloud.com/repository/pypi/$path}" "https://files.pythonhosted.org/$path"
+  printf '%s  %s\n' "$CMAKE_WHEEL_SHA256" "$DOWNLOAD_DIR/$wheel" | sha256sum -c -
+  unzip -q "$DOWNLOAD_DIR/$wheel" 'cmake/data/*' -d "$stage"
+  "$stage/cmake/data/bin/cmake" --version
+  mv -T "$stage/cmake/data" "$CMAKE_HOME"
+)
 
 install_maven() {
   log "Installing Maven ${MAVEN_VERSION}"
   download_file "$MAVEN_URL" "${DOWNLOAD_DIR}/${MAVEN_TAR}"
-  extract_tar_gz_once "${DOWNLOAD_DIR}/${MAVEN_TAR}" "$AMBARI_ENV_HOME" "$MAVEN_HOME"
+  extract_archive_once "${DOWNLOAD_DIR}/${MAVEN_TAR}" "$AMBARI_ENV_HOME" "$MAVEN_HOME"
   write_maven_settings "$MAVEN_HOME"
 
   if [ "$MAVEN39_HOME" != "$MAVEN_HOME" ]; then
     log "Installing Maven ${MAVEN39_VERSION} for Spark 3.5+ builds"
     download_file "$MAVEN39_URL" "${DOWNLOAD_DIR}/${MAVEN39_TAR}"
-    extract_tar_gz_once "${DOWNLOAD_DIR}/${MAVEN39_TAR}" "$AMBARI_ENV_HOME" "$MAVEN39_HOME"
+    extract_archive_once "${DOWNLOAD_DIR}/${MAVEN39_TAR}" "$AMBARI_ENV_HOME" "$MAVEN39_HOME"
     write_maven_settings "$MAVEN39_HOME"
   fi
 }
 
-write_maven_settings() {
-  local target_maven_home="${1:-$MAVEN_HOME}"
-  local settings_file="${target_maven_home}/conf/settings.xml"
-  mkdir -p "$(dirname "$settings_file")" /root/.m2 "$MAVEN_LOCAL_REPO"
+write_maven_settings() (
+  local settings="${1:-$MAVEN_HOME}/conf/settings.xml" tmp
+  mkdir -p "$MAVEN_LOCAL_REPO"
+  [ -f "$settings" ] || die "Maven 缺少 settings.xml：$settings"
+  if [ ! -e "$settings.orig" ]; then cp -p "$settings" "$settings.orig"; fi
+  tmp=$(mktemp "${settings}.XXXXXX")
+  trap 'rm -f -- "$tmp"' EXIT
+  # 只合并构建所需的配置，保留已有的 servers、代理、其他 profile 和用户级 settings。
+  /usr/bin/python3 - "$settings" "$tmp" "$MAVEN_LOCAL_REPO" "$MAVEN_CENTRAL_MIRROR" "${MAVEN_REPOS[@]}" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
 
-  if [ -f "$settings_file" ] && [ ! -f "${settings_file}.orig" ]; then
-    cp -a "$settings_file" "${settings_file}.orig"
+source, target, local_repo, mirror_url, *repos = sys.argv[1:]
+tree = ET.parse(source, ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+root = tree.getroot()
+namespace = root.tag.split("}")[0] + "}" if root.tag.startswith("{") else ""
+if namespace:
+    ET.register_namespace("", namespace[1:-1])
+ET.register_namespace("xsi", "http://www.w3.org/2001/XMLSchema-instance")
+
+def child(parent, tag):
+    node = parent.find(namespace + tag)
+    return node if node is not None else ET.SubElement(parent, namespace + tag)
+
+def named(parent, tag, name):
+    for node in parent.findall(namespace + tag):
+        if node.findtext(namespace + "id") == name:
+            return node
+    node = ET.SubElement(parent, namespace + tag)
+    child(node, "id").text = name
+    return node
+
+child(root, "localRepository").text = local_repo
+mirror = named(child(root, "mirrors"), "mirror", "cn-central")
+child(mirror, "mirrorOf").text = "central"
+child(mirror, "url").text = mirror_url
+profile = named(child(root, "profiles"), "profile", "ambari-direct-repositories")
+child(child(profile, "activation"), "activeByDefault").text = "true"
+for group, tag in (("repositories", "repository"), ("pluginRepositories", "pluginRepository")):
+    parent = child(profile, group)
+    for item in repos:
+        name, url = item.split("|", 1)
+        repository = named(parent, tag, name)
+        child(repository, "url").text = url
+        child(child(repository, "releases"), "enabled").text = "true"
+        child(child(repository, "snapshots"), "enabled").text = "true"
+active = child(root, "activeProfiles")
+if not any(node.text == "ambari-direct-repositories" for node in active.findall(namespace + "activeProfile")):
+    ET.SubElement(active, namespace + "activeProfile").text = "ambari-direct-repositories"
+ET.indent(tree, space="  ")
+tree.write(target, encoding="UTF-8", xml_declaration=True)
+PY
+  if ! cmp -s "$tmp" "$settings"; then
+    chmod --reference="$settings" "$tmp"
+    chown --reference="$settings" "$tmp"
+    mv -f "$tmp" "$settings"
   fi
-
-  log "Writing Maven settings.xml with direct repository list"
-  {
-    cat <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
-          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
-  <localRepository>${MAVEN_LOCAL_REPO}</localRepository>
-  <profiles>
-    <profile>
-      <id>ambari-direct-repositories</id>
-      <activation>
-        <activeByDefault>true</activeByDefault>
-      </activation>
-      <repositories>
-EOF
-    write_maven_repo_xml repository
-    cat <<'EOF'
-      </repositories>
-      <pluginRepositories>
-EOF
-    write_maven_repo_xml pluginRepository
-    cat <<'EOF'
-      </pluginRepositories>
-    </profile>
-  </profiles>
-  <activeProfiles>
-    <activeProfile>ambari-direct-repositories</activeProfile>
-  </activeProfiles>
-</settings>
-EOF
-  } >"$settings_file"
-
-  cp -f "$settings_file" /root/.m2/settings.xml
-}
-
-write_maven_repo_xml() {
-  local tag="$1"
-  local item repo_id repo_url
-
-  for item in "${MAVEN_REPOS[@]}"; do
-    IFS='|' read -r repo_id repo_url <<<"$item"
-    cat <<EOF
-        <${tag}>
-          <id>${repo_id}</id>
-          <url>${repo_url}</url>
-          <releases><enabled>true</enabled></releases>
-          <snapshots><enabled>true</enabled></snapshots>
-        </${tag}>
-EOF
-  done
-}
+)
 
 install_gradle() {
   log "Installing Gradle ${GRADLE_VERSION}"
   download_file "$GRADLE_URL" "${DOWNLOAD_DIR}/${GRADLE_ZIP}"
-  extract_zip_once "${DOWNLOAD_DIR}/${GRADLE_ZIP}" "$AMBARI_ENV_HOME" "$GRADLE_HOME"
+  extract_archive_once "${DOWNLOAD_DIR}/${GRADLE_ZIP}" "$AMBARI_ENV_HOME" "$GRADLE_HOME"
   write_gradle_settings
 }
 
@@ -1207,11 +1048,14 @@ EOF
   } >"$init_file"
 
   if [ ! -f "$props_file" ]; then
-    cat >"$props_file" <<'EOF'
+    cat >"$props_file" <<EOF
+org.gradle.java.home=$JDK8_HOME
 org.gradle.daemon=false
 org.gradle.parallel=false
 org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m
 EOF
+  elif ! grep -Eq '^\s*org\.gradle\.java\.home\s*[:=]' "$props_file"; then
+    printf '\norg.gradle.java.home=%s\n' "$JDK8_HOME" >>"$props_file"
   fi
 }
 
@@ -1228,10 +1072,10 @@ write_gradle_repos() {
 install_ant_ivy() {
   log "Installing Ant ${ANT_VERSION} and Ivy ${IVY_VERSION}"
   download_file "$ANT_URL" "${DOWNLOAD_DIR}/${ANT_TAR}"
-  extract_tar_gz_once "${DOWNLOAD_DIR}/${ANT_TAR}" "$AMBARI_ENV_HOME" "$ANT_HOME"
+  extract_archive_once "${DOWNLOAD_DIR}/${ANT_TAR}" "$AMBARI_ENV_HOME" "$ANT_HOME"
 
   download_file "$IVY_URL" "${DOWNLOAD_DIR}/${IVY_TAR}"
-  extract_tar_gz_once "${DOWNLOAD_DIR}/${IVY_TAR}" "$AMBARI_ENV_HOME" "$IVY_HOME"
+  extract_archive_once "${DOWNLOAD_DIR}/${IVY_TAR}" "$AMBARI_ENV_HOME" "$IVY_HOME"
 
   local ivy_jar="${IVY_HOME}/ivy-${IVY_VERSION}.jar"
   if [ -f "$ivy_jar" ]; then
@@ -1243,9 +1087,10 @@ install_ant_ivy() {
 write_profile() {
   log "Writing environment profile: ${PROFILE_FILE}"
   cat >"$PROFILE_FILE" <<EOF
-# Managed by ambari-env init_kylin10_sp3_x86_no_docker.sh
+# Managed by ambari-env init_openeular_22_aarch64_no_docker.sh
 export AMBARI_ENV_HOME="${AMBARI_ENV_HOME}"
-export JAVA_HOME="${JDK8_HOME}"
+export JAVA_HOME="${JDK17_HOME}"
+export BIGTOP_GRADLE_JAVA_HOME="${JDK8_HOME}"
 export JDK8_HOME="${JDK8_HOME}"
 export JDK17_HOME="${JDK17_HOME}"
 export LLVM_CLANG_HOME="${LLVM_CLANG_HOME}"
@@ -1304,8 +1149,6 @@ export NPM_CONFIG_REGISTRY="\$DORIS_NPM_REGISTRY"
 export npm_config_prefer_offline=true
 export npm_config_audit=false
 export npm_config_fund=false
-export npm_config_strict_ssl=false
-export NPM_CONFIG_STRICT_SSL=false
 export npm_config_fetch_retries=5
 export npm_config_fetch_retry_mintimeout=20000
 export npm_config_fetch_retry_maxtimeout=120000
@@ -1385,7 +1228,8 @@ install_modern_libgit2() {
   local archive="${DOWNLOAD_DIR}/${LIBGIT2_TAR}"
   local src="${DOWNLOAD_DIR}/libgit2-${LIBGIT2_VERSION}"
 
-  download_file "$LIBGIT2_URL" "$archive"
+  download_file_from_urls "$archive" "https://ghfast.top/https://github.com/libgit2/libgit2/archive/refs/tags/v$LIBGIT2_VERSION.tar.gz" "$LIBGIT2_URL"
+  printf '%s  %s\n' "${LIBGIT2_SHA256:-de384e29d7efc9330c6cdb126ebf88342b5025d920dcb7c645defad85195ea7f}" "$archive" | sha256sum -c -
   rm -rf "$src"
   tar -xzf "$archive" -C "$DOWNLOAD_DIR"
 
@@ -1433,11 +1277,13 @@ install_r_packages() {
   log "Installing required R packages when missing"
   env -u R_HOME "${R_HOME}/bin/Rscript" - <<'EOF'
 repos <- c(
+  Snapshot = "https://packagemanager.posit.co/cran/2025-03-01",
+  Tsinghua = "https://mirrors.tuna.tsinghua.edu.cn/CRAN/",
   USTC = "https://mirrors.ustc.edu.cn/CRAN/",
   Aliyun = "https://mirrors.aliyun.com/CRAN/",
   Cloud = "https://cloud.r-project.org/",
   CRAN = "https://cran.r-project.org/",
-  TUNA = "https://mirrors.tuna.tsinghua.edu.cn/CRAN/"
+  Huawei = "https://repo.huaweicloud.com/CRAN/"
 )
 options(timeout = max(600, getOption("timeout")), Ncpus = max(1, parallel::detectCores() - 1))
 pkgs <- c(
@@ -1481,7 +1327,6 @@ pip_install_with_fallback() {
 
   for index_url in "${PIP_INDEX_URLS[@]}"; do
     log "Installing Python packages from ${index_url}: $*"
-    "$python_cmd" -m pip config set global.index-url "$index_url" >/dev/null || true
     if "$python_cmd" -m pip install --upgrade --index-url "$index_url" "$@"; then
       PIP_INDEX_URL="$index_url"
       return 0
@@ -1548,7 +1393,7 @@ ensure_symlink() {
 
 verify_installation() {
   log "Verifying installed toolchain"
-  export JAVA_HOME="$JDK8_HOME"
+  export JAVA_HOME="$JDK17_HOME"
   export MAVEN_HOME="$MAVEN_ACTIVE_HOME"
   export PATH="$JAVA_HOME/bin:$LLVM_CLANG_HOME/bin:$CMAKE_HOME/bin:$MAVEN_HOME/bin:$GRADLE_HOME/bin:$ANT_HOME/bin:$PHANTOMJS_HOME/bin:$R_HOME/bin:$PYTHON_HOME/bin:$PY37_VENV/bin:$PATH"
 
@@ -1557,15 +1402,15 @@ verify_installation() {
   cmake --version >"${LOG_DIR}/cmake.version" 2>&1
   sed -n '1p' "${LOG_DIR}/cmake.version"
   mvn -version
-  gradle --version
+  JAVA_HOME="$BIGTOP_GRADLE_JAVA_HOME" gradle --version
   ant -version
   phantomjs --version
   conda --version
   if command -v ccache >/dev/null 2>&1; then
     ccache --version | sed -n '1p'
   fi
-  if [ -x "${DORIS_GCC_TOOLCHAIN_HOME}/bin/x86_64-conda-linux-gnu-g++" ]; then
-    "${DORIS_GCC_TOOLCHAIN_HOME}/bin/x86_64-conda-linux-gnu-g++" --version | sed -n '1p'
+  if [ -x "${DORIS_GCC_TOOLCHAIN_HOME}/bin/aarch64-conda-linux-gnu-g++" ]; then
+    "${DORIS_GCC_TOOLCHAIN_HOME}/bin/aarch64-conda-linux-gnu-g++" --version | sed -n '1p'
   fi
   env -u R_HOME "${R_HOME}/bin/R" --version >"${LOG_DIR}/R.version" 2>&1
   sed -n '1p' "${LOG_DIR}/R.version"
@@ -1574,10 +1419,12 @@ verify_installation() {
 
 main() {
   require_root
-  require_kylin10_sp3_x86
+  require_openeuler22_aarch64
+  exec 9>/run/lock/ambari-env-init.lock
+  flock -n 9 || die "已有初始化任务正在运行"
   prepare_dirs
 
-  configure_kylin_yum_mirror
+  configure_openeuler_yum_mirror
   install_packages
   configure_system_basics
 
@@ -1604,7 +1451,7 @@ main() {
   write_profile
 
   verify_installation
-  log "Ambari Kylin V10 SP3 x86_64 bare-metal initialization finished."
+  log "Ambari openEuler 22.03 aarch64 bare-metal initialization finished."
 }
 
 main "$@"
